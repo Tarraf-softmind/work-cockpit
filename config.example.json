@@ -1,0 +1,32 @@
+{
+  "repo_roots": [
+    "~/Desktop/Projects"
+  ],
+  "work_repos": [
+    "your-org/your-repo"
+  ],
+  "base_branch": "dev",
+  "changes_label": "status: changes-requested",
+  "jira_site": "https://your-company.atlassian.net",
+  "jira_todo_jql": "assignee = currentUser() AND statusCategory != Done AND issuetype != Epic AND status not in (\"Ready for Review\", \"Ready for Release\") ORDER BY updated DESC",
+  "jira_review_jql": "assignee = currentUser() AND issuetype != Epic AND status in (\"Ready for Review\", \"Ready for Release\")",
+  "mail_labels": {
+    "Work": "#ffad47",
+    "Jira": "#4a86e8",
+    "GitHub": "#555c66"
+  },
+  "workday": [
+    "08:00",
+    "17:30"
+  ],
+  "skip_calendars": [
+    "Found in Mail",
+    "Found in Natural Language",
+    "Scheduled Reminders",
+    "Birthdays",
+    "Facebook Birthdays"
+  ],
+  "claude_ticket_prompt": "Work on Jira ticket {key}",
+  "claude_resolve_prompt": "/resolve-pr-reviews",
+  "port": 80
+}

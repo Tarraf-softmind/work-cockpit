@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work Cockpit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%23e8590c' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* A light day-planner. Row 1: Now + Your branch (the two things you act on).
+     Row 2: today's timeline. Row 3: tickets, your repo, standup, mail, week. Settings come from /api/config. */
+  :root {
+    --bg: #eef1f5; --panel: #ffffff; --sunk: #f0f3f7; --fg: #1d1f25; --muted: #5c606c; --line: #dfe4eb;
+    --accent: #e8590c; --prog: #3b6fe0; --test: #8b5cf6; --todo: #d99a00; --off: #c3c6cd; --ok: #2f9e44; --bad: #e03131;
+    --shadow: 0 1px 2px rgb(20 32 56 / .05), 0 6px 18px rgb(20 32 56 / .06);
+    --display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif; --body: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.5 var(--body); padding: 20px max(16px, env(safe-area-inset-left)) 40px; }
+  a { color: inherit; text-decoration: none; } a:hover { text-decoration: underline; }
+  h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 600; letter-spacing: -.01em; }
+  h2 { font-size: 15px; } h3 { font-size: 13px; }
+  .muted { color: var(--muted); } .mono { font-family: var(--mono); font-size: 11.5px; } .small { font-size: 11px; } .nowrap { white-space: nowrap; }
+  button, .btn { font: 500 12px/1 var(--body); padding: 6px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; text-decoration: none !important; }
+  button:hover, .btn:hover { border-color: #c5cdd8; background: #f7f9fb; }
+  button:disabled { opacity: .55; cursor: progress; }
+  .primary { background: var(--fg); color: #fff; border-color: var(--fg); } .primary:hover { background: #33363f; border-color: #33363f; }
+  .danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
+  .sm { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+  kbd { font: 11px var(--mono); padding: 0 4px; border-radius: 4px; border: 1px solid currentColor; line-height: 15px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1400px; margin: 0 auto; display: grid; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; box-shadow: var(--shadow); }
+  .chead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .err { color: var(--bad); } .empty { color: var(--muted); padding: 4px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 22px; }
+  .date { font-family: var(--display); font-size: 28px; line-height: 1; font-weight: 700; }
+  .clock { font-family: var(--mono); font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .lights { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-left: auto; align-items: center; }
+  .light { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .light i { width: 7px; height: 7px; border-radius: 50%; background: var(--off); }
+  .light.ok i { background: var(--ok); } .light.warn i { background: var(--todo); } .light.bad i { background: var(--bad); }
+  .light.busy i { animation: pulse 1s infinite alternate; }
+  @keyframes pulse { to { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .light.busy i { animation: none; } }
+  .eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+
+  .hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 860px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+  .now { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 18px; align-items: center; min-height: 150px; }
+  .ring { width: 112px; height: 112px; }
+  .ring circle { fill: none; stroke-width: 9; }
+  .ring .trk { stroke: var(--sunk); } .ring .val { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .6s; }
+  .ring text { font-family: var(--mono); fill: var(--fg); font-size: 15px; text-anchor: middle; dominant-baseline: middle; }
+  .ring .sub { font-size: 11px; fill: var(--muted); font-family: var(--body); }
+  .nowtitle { font-family: var(--display); font-size: 22px; line-height: 1.2; margin: 4px 0 8px; text-wrap: balance; }
+  .then { color: var(--muted); font-size: 12px; margin-top: 10px; }
+
+  .branch { display: grid; gap: 10px; align-content: start; }
+  .bname { font-family: var(--mono); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+  .step { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 9px; background: var(--sunk); }
+  .step .ico { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; background: var(--c, var(--muted)); }
+  .step b { display: block; font-weight: 600; }
+  .facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); align-items: center; }
+
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 20px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; background: var(--off); }
+  .s-prog { --c: var(--prog); } .s-test { --c: var(--test); } .s-todo { --c: var(--todo); } .s-off { --c: var(--off); } .s-plain { --c: var(--line); }
+  .s-ok { --c: var(--ok); } .s-bad { --c: var(--bad); } .s-wait { --c: var(--todo); }
+  [class*="s-"] > .dot, .dot[class*="s-"] { background: var(--c); }
+
+  .tl { position: relative; height: 74px; margin: 6px 0 2px; }
+  .tl-track { position: absolute; inset: 18px 0 18px; background: var(--sunk); border-radius: 6px; }
+  .tl-hour { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+  .tl-hour span { position: absolute; bottom: -1px; left: 3px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .tl-block { position: absolute; top: 18px; bottom: 18px; border-radius: 5px; background: var(--c, var(--line)); border: 1px solid var(--panel); overflow: hidden;
+    color: #fff; font-size: 11px; font-family: var(--mono); padding: 3px 4px; line-height: 1.15; cursor: pointer; white-space: nowrap; text-overflow: ellipsis; }
+  .tl-block.s-plain { background: repeating-linear-gradient(135deg, var(--sunk), var(--sunk) 4px, var(--line) 4px, var(--line) 8px); color: var(--muted); }
+  .tl-block.s-off, .tl-block.s-todo { color: var(--fg); }
+  .tl-block.past { opacity: .4; }
+  .tl-block:hover, .tl-block:focus-visible { filter: brightness(1.08); z-index: 2; }
+  .tl-now { position: absolute; top: 6px; bottom: 6px; width: 2px; background: var(--accent); border-radius: 1px; z-index: 3; pointer-events: none; }
+  .tl-now::before { content: ""; position: absolute; top: -4px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .tip { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgb(0 0 0 / .12); border-radius: 8px; padding: 6px 9px; font-size: 12px; max-width: 320px; pointer-events: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; align-items: start; }
+  .scroll { max-height: 380px; overflow: auto; }
+  .list > * { border-top: 1px solid var(--line); } .list > *:first-child { border-top: 0; }
+  .tk { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; }
+  .tk .sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tk .meta { font-size: 11px; color: var(--muted); }
+  .tk .acts { display: flex; gap: 4px; opacity: .35; transition: opacity .15s; }
+  .tk:hover .acts, .tk:focus-within .acts { opacity: 1; }
+  @media (hover: none) { .tk .acts { opacity: 1; } }
+  .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .pill { font-size: 11px; padding: 0 9px; line-height: 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+  .pill.on { background: var(--fg); color: #fff; border-color: var(--fg); }
+  .bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin: 2px 0 8px; }
+  .bar div { background: var(--c); min-width: 3px; }
+  details.setup { margin-top: 10px; font-size: 12px; } details.setup summary { cursor: pointer; color: var(--muted); }
+  .cmd { display: flex; gap: 6px; align-items: center; background: var(--sunk); border-radius: 6px; padding: 4px 6px 4px 8px; margin-top: 4px; }
+  .cmd code { font-family: var(--mono); font-size: 11px; overflow-x: auto; white-space: nowrap; flex: 1; min-width: 0; }
+
+  .todo { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 6px 0; font-size: 12px; }
+  .pr { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) auto auto; gap: 8px; padding: 6px 0; align-items: center; font-size: 12px; }
+  .pr a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { margin-top: 12px; } .sub > h3 { margin-bottom: 2px; color: var(--muted); font-family: var(--body); font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
+
+  pre.standup { margin: 0; white-space: pre-wrap; font: 12.5px/1.6 var(--body); background: var(--sunk); border-radius: 9px; padding: 10px 12px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+  .tile { border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; background: var(--panel); text-align: left; cursor: pointer; border-top: 3px solid var(--lc); font-size: 11px; color: var(--muted); display: block; }
+  .tile b { display: block; font-family: var(--display); font-size: 22px; color: var(--fg); font-weight: 600; line-height: 1.1; }
+  .tile.on { background: var(--sunk); }
+  .msg { display: flex; align-items: center; gap: 6px; }
+  .msg a { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; align-items: baseline; }
+  .msg.unread .s { font-weight: 600; } .msg .mk { opacity: .4; } .msg:hover .mk, .msg .mk:focus-visible { opacity: 1; }
+  .msg .f, .msg .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .msg .f { color: var(--muted); font-size: 11.5px; }
+
+  details.day summary { cursor: pointer; padding: 7px 0; display: flex; gap: 8px; align-items: baseline; list-style: none; }
+  details.day summary::-webkit-details-marker { display: none; }
+  details.day summary::before { content: "▸"; color: var(--muted); width: .8em; } details.day[open] summary::before { content: "▾"; }
+  .ev { display: grid; grid-template-columns: 3.3em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0 3px 1em; }
+  .ev .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ev.plain .t { color: var(--muted); }
+
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; width: min(560px, calc(100vw - 32px)); color: var(--fg);
+    background: var(--panel); box-shadow: 0 24px 60px rgb(20 32 56 / .25); }
+  dialog li { min-width: 0; } dialog .chead { flex-wrap: nowrap; align-items: flex-start; } dialog .chead h2 { font-size: 17px; line-height: 1.25; }
+  dialog::backdrop { background: rgb(20 32 56 / .28); }
+  .pick { display: grid; gap: 6px; } .pick button { justify-content: space-between; width: 100%; padding: 10px 12px; text-align: left; white-space: normal; }
+  .pick button small { color: var(--muted); font-weight: 400; }
+  .fgroup { margin: 12px 0 4px; } .fgroup > h3 { font: 500 11px var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px; }
+  .checks label { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; cursor: pointer; }
+  .checks label:has(input:checked) { background: var(--fg); color: #fff; border-color: var(--fg); }
+  .checks input { position: absolute; opacity: 0; pointer-events: none; }
+  .checks label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type=search], select { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--fg); width: 100%; }
+  .fchips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .fchips button { font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .sw { width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--line); background: var(--sw); }
+  .sw:hover { box-shadow: 0 0 0 2px var(--fg); background: var(--sw); } .sw.on { box-shadow: 0 0 0 2px var(--fg); }
+  .tl-block .sd { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px #fff; }
+  .gdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: 1px; }
+  .ev { cursor: pointer; border-radius: 6px; } .ev:hover { background: var(--sunk); }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; font-size: 13px; }
+  .keys kbd { justify-self: start; font-size: 12px; padding: 1px 6px; }
+  .toast { position: fixed; right: 18px; bottom: 18px; max-width: 420px; padding: 10px 14px; border-radius: 10px; background: var(--fg); color: #fff; font-size: 12.5px;
+    box-shadow: 0 10px 30px rgb(0 0 0 / .2); z-index: 20; border-left: 4px solid var(--ok); }
+  .toast.bad { border-left-color: var(--bad); }
+  footer { text-align: center; font-size: 11px; color: var(--muted); }
+  footer kbd { margin: 0 2px; }
+  @media (max-width: 520px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .now { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><div class="eyebrow">Work cockpit</div><div class="date" id="date">—</div></div>
+    <div class="clock" id="clock">--:--</div>
+    <div class="lights" aria-label="Data sources">
+      <span class="light busy" data-src="calendar"><i></i>Calendar</span>
+      <span class="light busy" data-src="jira"><i></i>Jira</span>
+      <span class="light busy" data-src="mail"><i></i>Mail</span>
+      <span class="light busy" data-src="code"><i></i>Git</span>
+      <span class="light busy" data-src="prs"><i></i>GitHub</span>
+      <button type="button" class="sm" id="refresh">Refresh <kbd>R</kbd></button>
+    </div>
+  </header>
+
+  <div class="hero">
+    <section class="card now" id="now" aria-live="polite"><div class="empty">Reading your calendar…</div></section>
+    <section class="card branch" id="branch"><div class="empty">Checking your repo…</div></section>
+  </div>
+
+  <section class="card">
+    <div class="chead"><h2>Today</h2><div class="legend">
+      <span><i class="dot s-prog"></i>In progress</span><span><i class="dot s-test"></i>In testing</span>
+      <span><i class="dot s-todo"></i>To do</span><span><i class="dot s-off"></i>Not on your list</span><span>Striped: no ticket</span><span>Click a ticket: Claude · right-click: colour</span><span id="gcal"></span></div></div>
+    <div class="tl" id="timeline"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <div class="chead"><h2>Tickets</h2><span class="row"><span class="small muted" id="tickets-sub"></span><button type="button" class="sm" id="filters-btn">Filters <kbd>F</kbd></button></span></div>
+      <div id="tickets"><div class="empty">Asking Jira…</div></div>
+    </section>
+    <section class="card">
+      <div class="chead"><h2 class="repo-name">Code</h2><a class="small muted" id="repo-link" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div id="code"><div class="empty">Running git…</div></div>
+      <div id="prs"><div class="empty">Asking GitHub…</div></div>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Standup</h2><button type="button" class="sm" id="copy-standup">Copy <kbd>C</kbd></button></div>
+      <pre class="standup" id="standup">Putting it together…</pre>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Mail</h2><span id="mail-act"></span></div>
+      <div id="mail"><div class="empty">Reading Apple Mail…</div></div>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Week ahead</h2><span class="small muted" id="synced"></span></div>
+      <div class="scroll list" id="week"><div class="empty">Reading your calendar…</div></div>
+    </section>
+  </div>
+  <footer>Keys: <kbd>W</kbd> Claude on this ticket · <kbd>S</kbd> switch branch · <kbd>Z</kbd> Zed · <kbd>T</kbd> nvim · <kbd>P</kbd> your PR · <kbd>K</kbd> recolour block · <kbd>F</kbd> Jira filters · <kbd>G</kbd> general mail · <kbd>C</kbd> copy standup · <kbd>R</kbd> refresh · <kbd>?</kbd> all keys</footer>
+</div>
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const fill = (el, ...kids) => el.replaceChildren(...kids.filter((k) => k != null));  // skip empty slots instead of printing "null"
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'href') { if (/^https:\/\//.test(v)) { el.href = v; el.target = '_blank'; el.rel = 'noopener'; } }
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    el.append(...kids.flat().filter((c) => c != null && c !== false).map((c) => (c instanceof Node ? c : document.createTextNode(String(c)))));
+    return el;
+  };
+  const hm = (d) => d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false});
+  const dayKey = (d) => d.toLocaleDateString('en-CA');
+  const mins = (ms) => { const m = Math.max(0, Math.round(ms / 6e4)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
+  const ago = (iso) => { const d = Math.round((new Date(new Date().toDateString()) - new Date(new Date(iso).toDateString())) / 864e5); return isNaN(d) ? '' : d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + 'd ago'; };
+  const bare = (title) => title.replace(/^[A-Z][A-Z0-9]+-\d+\s*[–:-]?\s*/, '');
+  let CFG = {repo_name: 'Code', repo_url: '', jira_site: '', labels: {}, workday: ['08:00', '17:30']};
+  let DAY = [8, 0], END = [17, 30], REPO = '', LABEL_COLORS = {General: '#9aa3b1'};
+  async function loadConfig() {
+    try { CFG = await (await fetch('/api/config')).json(); } catch {}
+    [DAY, END] = CFG.workday.map((t) => t.split(':').map(Number));
+    REPO = CFG.repo_url;
+    LABEL_COLORS = {...CFG.labels, General: '#9aa3b1'};
+    mailLabel = Object.keys(CFG.labels)[0] || 'General';
+    document.querySelectorAll('.repo-name').forEach((x) => (x.textContent = CFG.repo_name));
+    if (REPO) $('repo-link').href = REPO + '/pulls';
+  }
+  const S = {calendar: null, jira: null, mail: null, code: null, prs: null, gcolors: null};
+  const CR = 'status: changes-requested';
+  const GHEX = {1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e', 7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000'};
+  const GNAME = {1: 'Lavender', 2: 'Sage', 3: 'Grape', 4: 'Flamingo', 5: 'Banana', 6: 'Tangerine', 7: 'Peacock', 8: 'Graphite', 9: 'Blueberry', 10: 'Basil', 11: 'Tomato'};
+  let mailLabel = 'General';
+  const store = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
+  const NOF = {projects: [], statuses: [], types: [], priorities: [], updated: '', q: ''};
+  let F = {...NOF, ...store.get('cockpit.jiraFilters', {})};
+
+  // one reusable dialog for every modal
+  function openDialog(title, ...content) {
+    const d = $('dlg');
+    d.replaceChildren(h('div', {class: 'chead'}, h('h2', {id: 'dlg-title'}, title), h('button', {type: 'button', class: 'sm', onclick: () => d.close()}, 'Close ', h('kbd', {}, 'Esc'))), ...content.filter((k) => k != null));
+    if (!d.open) d.showModal();
+  }
+
+  // ----- actions: the page asks the local server to do things -----
+  let toastTimer;
+  function toast(ok, text) {
+    document.querySelector('.toast')?.remove();
+    const t = h('div', {class: 'toast' + (ok ? '' : ' bad'), role: 'status'}, text);
+    document.body.append(t);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), ok ? 4000 : 9000);
+  }
+  async function act(body, b) {
+    const old = b && [...b.childNodes];
+    if (b) { b.disabled = true; b.textContent = 'Working…'; }
+    let r;
+    try { r = await (await fetch('/api/action', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json(); }
+    catch (e) { r = {ok: false, message: 'The cockpit server is not answering: ' + e.message}; }
+    if (b) { b.disabled = false; b.replaceChildren(...old); }
+    toast(r.ok, r.message);
+    if (body.name === 'mail_read') { load('mail'); return r.ok; }
+    if (body.name === 'recolor') { load('gcolors'); return r.ok; }
+    if (!['open', 'claude_ticket'].includes(body.name)) { load('code'); load('prs', true); }
+    if (body.name === 'switch' || body.name === 'jira') load('jira');
+    return r.ok;
+  }
+  const btn = (label, body, cls = '', key) => h('button', {type: 'button', class: cls, onclick: (e) => act(body, e.currentTarget)}, label, key ? h('kbd', {}, key) : null);
+  function confirmBtn(label, body) { // first click arms it, second click runs it
+    const b = h('button', {type: 'button', class: 'sm danger'}, label);
+    let armed = false, t;
+    b.onclick = () => {
+      if (!armed) { armed = true; b.textContent = 'Click again to confirm'; t = setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
+      clearTimeout(t); armed = false; b.textContent = label; act(body, b);
+    };
+    return b;
+  }
+  function copyBtn(text, label = 'Copy') {
+    const b = h('button', {type: 'button', class: 'sm', title: text}, label);
+    b.onclick = () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied'; setTimeout(() => (b.textContent = label), 1500); });
+    return b;
+  }
+  const switchBody = (key) => ({name: 'switch', key});
+  const claudeBtn = (key, cls = 'sm', k) => btn('Claude', {name: 'claude_ticket', key}, cls, k);
+  const gcolor = (e) => S.gcolors && S.gcolors.colors ? S.gcolors.colors[e.uid + '|' + e.start] : null;
+  const needsResolve = (p) => p && p.state === 'OPEN' && (p.labels.includes(CR) || p.reviewDecision === 'CHANGES_REQUESTED');
+  const hasBranch = (key) => { const r = repo(); return !!(r && key && r.branches.some((b) => b === key || b.startsWith(key + '-'))); };
+
+  // ----- ticket status from Jira -----
+  const statusClass = (s) => ({'in progress': 's-prog', 'in testing': 's-test', 'to do': 's-todo'})[String(s || '').toLowerCase()] || 's-off';
+  function ticketStatus(key) {
+    if (!key) return null;
+    const j = S.jira;
+    if (!j || !j.tickets) return {cls: 's-plain', label: ''};
+    const t = j.tickets.find((x) => x.key === key);
+    return t ? {cls: statusClass(t.status), label: t.status} : {cls: 's-off', label: 'Not on your list'};
+  }
+  const jiraUrl = (key) => (CFG.jira_site && /^[A-Z][A-Z0-9_]+-\d+$/.test(key) ? CFG.jira_site + '/browse/' + key : null);
+  function chip(key) {
+    const st = ticketStatus(key);
+    return h('a', {class: 'chip ' + (st ? st.cls : ''), href: jiraUrl(key)}, h('i', {class: 'dot'}), key, st && st.label ? ' · ' + st.label : '');
+  }
+  const events = () => (S.calendar && S.calendar.events ? S.calendar.events : []).map((e) => ({...e, s: new Date(e.all_day ? e.start + 'T00:00' : e.start), t: new Date(e.all_day ? e.end + 'T23:59' : e.end)}));
+  function focusTicket() { // the ticket you should be on: the running block, else the next one today
+    const now = new Date();
+    const today = events().filter((e) => !e.all_day && e.ticket && dayKey(e.s) === dayKey(now));
+    const e = today.find((x) => x.s <= now && now < x.t) || today.find((x) => x.s > now);
+    return e ? {key: e.ticket, summary: bare(e.title)} : null;
+  }
+  const repo = () => S.code && S.code.repos && S.code.repos[0];
+  const mainCo = () => repo() && repo().checkouts[0];
+  const onBranch = (key) => { const c = mainCo(); return !!(c && key && (c.branch === key || c.branch.startsWith(key + '-'))); };
+  const myPr = () => { const c = mainCo(); return c && S.prs && S.prs.mine ? S.prs.mine.find((p) => p.headRefName === c.branch) : null; };
+
+  // ----- header + now -----
+  function drawClock() {
+    const now = new Date();
+    $('date').textContent = now.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
+    $('clock').textContent = now.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
+  }
+  function ring(big, small, frac, label) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), C = 2 * Math.PI * 46;
+    svg.setAttribute('viewBox', '0 0 112 112'); svg.setAttribute('class', 'ring'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label);
+    svg.innerHTML = `<circle class="trk" cx="56" cy="56" r="46"/><circle class="val" cx="56" cy="56" r="46" transform="rotate(-90 56 56)" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/>`;
+    for (const [y, txt, cls] of [[52, big, ''], [70, small, 'sub']]) {
+      const t = document.createElementNS(svg.namespaceURI, 'text'); t.setAttribute('x', 56); t.setAttribute('y', y); if (cls) t.setAttribute('class', cls); t.textContent = txt; svg.append(t);
+    }
+    return svg;
+  }
+  function drawNow() {
+    const el = $('now');
+    if (!S.calendar) return;
+    if (S.calendar.error) { el.replaceChildren(h('p', {class: 'err'}, S.calendar.error)); return; }
+    const now = new Date();
+    const timed = events().filter((e) => !e.all_day);
+    const cur = timed.find((e) => e.s <= now && now < e.t), next = timed.find((e) => e.s > now), ev = cur || next;
+    if (!ev) { el.replaceChildren(ring('—', 'free', 0, 'Nothing scheduled'), h('div', {}, h('div', {class: 'eyebrow'}, 'Nothing scheduled'), h('div', {class: 'nowtitle'}, 'Your next 7 days are clear.'))); return; }
+    const frac = cur ? (now - cur.s) / (cur.t - cur.s) : 0, today = dayKey(ev.s) === dayKey(now);
+    const label = cur ? 'Right now · ' + hm(cur.s) + '–' + hm(cur.t) : 'Up next · ' + (today ? hm(ev.s) : ev.s.toLocaleDateString('en-GB', {weekday: 'long'}) + ' ' + hm(ev.s));
+    el.replaceChildren(
+      ring(cur ? mins(cur.t - now) : today ? mins(ev.s - now) : '—', cur ? 'left' : 'until start', frac, cur ? Math.round(frac * 100) + '% of this block done' : 'No block running'),
+      h('div', {},
+        h('div', {class: 'eyebrow'}, label),
+        h('div', {class: 'nowtitle'}, ev.ticket ? bare(ev.title) : ev.title),
+        ev.ticket ? h('div', {class: 'row'}, chip(ev.ticket), claudeBtn(ev.ticket, 'sm primary', 'W'),
+          onBranch(ev.ticket) ? h('span', {class: 'small muted'}, '✓ ' + CFG.repo_name + ' is on this branch')
+            : hasBranch(ev.ticket) ? btn('Switch to ' + ev.ticket, switchBody(ev.ticket), 'sm', 'S') : null) : null,
+        cur && next ? h('div', {class: 'then'}, 'Then ' + hm(next.s) + ' · ', next.ticket ? h('b', {}, next.ticket + ' ') : null, next.ticket ? bare(next.title) : next.title) : null));
+  }
+
+  // ----- your branch: what state the work repo is in, and the one next step -----
+  function drawBranch() {
+    const el = $('branch'), r = repo();
+    if (!S.code) return;
+    if (S.code.error) { el.replaceChildren(h('p', {class: 'err'}, S.code.error)); return; }
+    if (!r) { el.replaceChildren(h('p', {class: 'empty'}, 'No checkout of ' + (CFG.repo || 'your work repo') + ' found. Check repo_roots in config.json.')); return; }
+    const c = r.checkouts[0], pr = myPr(), focus = focusTicket();
+    const startNext = focus && !onBranch(focus.key) && hasBranch(focus.key) ? btn('Switch to ' + focus.key, switchBody(focus.key), 'primary', 'S') : null;
+    const s = (ico, cls, title, text, ...acts) => h('div', {class: 'step ' + cls}, h('span', {class: 'ico'}, ico),
+      h('div', {style: 'flex:1;min-width:0'}, h('b', {}, title), text ? h('span', {class: 'small muted'}, text) : null,
+        acts.filter(Boolean).length ? h('div', {class: 'row', style: 'margin-top:8px'}, acts) : null));
+    let step;
+    if (c.dirty) step = s('●', 's-wait', c.dirty + ' uncommitted change' + (c.dirty > 1 ? 's' : ''), 'Finish and commit them before switching tickets.');
+    else if (c.branch === r.default) step = s('→', 's-prog', 'On ' + r.default, focus ? 'Your calendar says ' + focus.key + ' is next.' : 'Pick a ticket from the list below.', startNext);
+    else if ((pr && pr.state === 'MERGED') || c.merged) step = s('✓', 's-ok', (pr ? '#' + pr.number + ' ' : 'Branch ') + 'merged', focus ? 'Next on your calendar: ' + focus.key + ' ' + focus.summary : 'Pick your next ticket below.', startNext);
+    else if (pr && pr.state === 'OPEN') {
+      if (needsResolve(pr)) step = s('!', 's-bad', 'Changes requested on #' + pr.number, 'Let Claude go through the review comments with you.',
+        h('button', {type: 'button', class: 'primary', onclick: () => resolvePicker(pr)}, 'Resolve with Claude'), h('a', {class: 'btn', href: pr.url + '/files'}, 'Open comments ↗'));
+      else if (pr.checks === 'fail') step = s('!', 's-bad', 'CI is failing on #' + pr.number, 'Open the checks and fix them.', h('a', {class: 'btn', href: pr.url + '/checks'}, 'Open checks ↗'));
+      else if (pr.reviewDecision === 'CHANGES_REQUESTED') step = s('!', 's-bad', 'Changes requested on #' + pr.number, 'Fix the comments, then re-request review (/resolve-pr-reviews).', h('a', {class: 'btn', href: pr.url + '/files'}, 'Open comments ↗'));
+      else if (pr.reviewDecision === 'APPROVED') step = s('✓', 's-ok', '#' + pr.number + ' approved', 'Waiting to be merged. Pick up something else meanwhile.', startNext);
+      else step = s('…', 's-wait', '#' + pr.number + ' waiting for review', pr.checks === 'pending' ? 'Checks still running.' : 'Nothing to do on it until someone reviews.', startNext);
+    } else if (!c.upstream && !c.own) step = s('·', 's-prog', 'Fresh branch, no commits yet', 'Branched from ' + r.default + '. Get coding.');
+    else if (!c.upstream) step = s('↑', 's-prog', 'Not pushed yet', 'Push it, then open a PR (or run /create-pr in Claude).', copyBtn('git push -u origin ' + c.branch, 'Copy push command'));
+    else if (c.ahead) step = s('↑', 's-prog', c.ahead + ' commit' + (c.ahead > 1 ? 's' : '') + ' not pushed', '', copyBtn('git push', 'Copy git push'));
+    else step = s('+', 's-prog', 'Pushed, no PR yet', 'Open a PR into ' + r.default + ' (or run /create-pr in Claude).', h('a', {class: 'btn primary', href: `${REPO}/compare/${r.default}...${encodeURIComponent(c.branch)}?expand=1`}, 'Open PR ↗'));
+    const key = (c.branch.match(/^[A-Z][A-Z0-9]+-\d+/) || [])[0];
+    el.replaceChildren(
+      h('div', {class: 'chead', style: 'margin:0'}, h('div', {}, h('div', {class: 'eyebrow'}, 'Your branch · ' + CFG.repo_name), h('div', {class: 'bname'}, c.branch)),
+        h('div', {class: 'row'}, btn('Zed', {name: 'open', app: 'zed', path: c.path}, 'sm', 'Z'), btn('nvim', {name: 'open', app: 'ghostty', path: c.path}, 'sm', 'T'))),
+      h('div', {class: 'facts'}, key ? chip(key) : null,
+        pr ? h('a', {href: pr.url}, '#' + pr.number + ' ' + pr.state.toLowerCase()) : h('span', {}, 'no PR'),
+        pr && pr.state === 'OPEN' ? h('span', {class: {pass: 's-ok', fail: 's-bad', pending: 's-wait'}[pr.checks] || 's-off'}, h('i', {class: 'dot'}), ' checks ' + pr.checks) : null,
+        h('span', {class: 'mono'}, c.path)),
+      step);
+  }
+
+  // ----- timeline -----
+  function drawTimeline() {
+    const el = $('timeline');
+    if (!S.calendar || S.calendar.error) { el.replaceChildren(h('div', {class: S.calendar ? 'err' : 'empty'}, S.calendar ? S.calendar.error : 'Reading your calendar…')); return; }
+    const now = new Date();
+    const at = (hh, mm) => { const d = new Date(now); d.setHours(hh, mm, 0, 0); return d; };
+    const today = events().filter((e) => !e.all_day && dayKey(e.s) === dayKey(now));
+    let a = at(...DAY), b = at(...END);
+    for (const e of today) { if (e.s < a) a = new Date(e.s); if (e.t > b) b = new Date(e.t); }
+    a.setMinutes(0, 0, 0);
+    const span = b - a, pct = (d) => Math.max(0, Math.min(100, ((d - a) / span) * 100));
+    const kids = [h('div', {class: 'tl-track'})];
+    for (let d = new Date(a); d <= b; d = new Date(+d + 36e5)) kids.push(h('div', {class: 'tl-hour', style: `left:${pct(d)}%`}, h('span', {}, String(d.getHours()).padStart(2, '0'))));
+    const tip = h('div', {class: 'tip', hidden: true});
+    for (const e of today) {
+      const st = ticketStatus(e.ticket), gc = gcolor(e);
+      const blk = h('div', {class: 'tl-block ' + (gc ? '' : st ? st.cls : 's-plain') + (e.t <= now ? ' past' : ''), tabindex: '0', role: 'button',
+        style: `left:${pct(e.s)}%;width:calc(${pct(e.t) - pct(e.s)}% - 2px)` + (gc ? `;background:${GHEX[gc]};color:#fff` : ''),
+        'aria-label': hm(e.s) + ' ' + e.title + (e.ticket ? '. Click: Claude on ' + e.ticket + '. Right-click: details' : ''),
+        onclick: () => blockClick(e), oncontextmenu: (x) => { x.preventDefault(); eventSheet(e); }, onkeydown: (k) => { if (k.key === 'Enter') blockClick(e); }},
+        e.ticket || e.title, gc && st && st.label ? h('i', {class: 'sd ' + st.cls}) : null);
+      const show = () => {
+        fill(tip, h('div', {class: 'mono muted'}, hm(e.s) + '–' + hm(e.t)), h('div', {}, e.title), st && st.label ? h('div', {class: 'small muted'}, st.label) : null);
+        tip.append(h('div', {class: 'small muted'}, e.ticket ? 'Click: Claude · Right-click: details & colour' : 'Click: details & colour'));
+        tip.hidden = false; tip.style.left = Math.min(el.clientWidth - 320, Math.max(0, blk.offsetLeft)) + 'px'; tip.style.top = '62px';
+      };
+      blk.addEventListener('pointerenter', show); blk.addEventListener('focus', show);
+      blk.addEventListener('pointerleave', () => (tip.hidden = true)); blk.addEventListener('blur', () => (tip.hidden = true));
+      kids.push(blk);
+    }
+    if (now >= a && now <= b) kids.push(h('div', {class: 'tl-now', style: `left:${pct(now)}%`, title: 'Now'}));
+    kids.push(tip);
+    el.replaceChildren(...kids);
+    if (!today.length) el.append(h('div', {class: 'empty', style: 'position:absolute;top:24px;left:12px'}, 'Nothing on the calendar today.'));
+  }
+
+  // ----- tickets: Jira when connected, otherwise the tickets on your calendar -----
+  function ticketRow(key, summary, meta, cls, extra = []) {
+    const on = onBranch(key);
+    return h('div', {class: 'tk'},
+      h('a', {class: 'chip ' + cls, href: jiraUrl(key)}, h('i', {class: 'dot'}), key),
+      h('div', {style: 'min-width:0'}, h('div', {class: 'sum', title: summary}, summary), h('div', {class: 'meta'}, on ? '✓ checked out · ' + meta : meta)),
+      h('div', {class: 'acts'}, claudeBtn(key), !on && hasBranch(key) ? btn('Switch', switchBody(key), 'sm') : null, ...extra));
+  }
+  function drawTickets() {
+    const el = $('tickets'), j = S.jira;
+    if (!j || !S.calendar) return;
+    const fb = $('filters-btn');
+    fb.disabled = !j.tickets; fb.title = j.tickets ? 'Filter your Jira tickets' : 'Connect Jira first';
+    fb.replaceChildren('Filters' + (activeFilters().length ? ' (' + activeFilters().length + ')' : '') + ' ', h('kbd', {}, 'F'));
+    if (j.setup || j.error) { // no Jira data: fall back to the tickets on your calendar
+      const today = dayKey(new Date()), seen = new Map();
+      for (const e of events()) if (e.ticket && dayKey(e.s) >= today && !seen.has(e.ticket)) seen.set(e.ticket, e);
+      $('tickets-sub').textContent = seen.size + ' on your calendar this week';
+      const cmd = 'security add-generic-password -s work-cockpit-jira -a YOUR_EMAIL -w YOUR_TOKEN';
+      fill(el, 
+        j.error ? h('p', {class: 'err small', style: 'margin:0 0 8px'}, j.error) : null,
+        h('div', {class: 'scroll list'}, seen.size ? [...seen.values()].map((e) => ticketRow(e.ticket, bare(e.title),
+          (dayKey(e.s) === today ? 'Today ' : e.s.toLocaleDateString('en-GB', {weekday: 'short'}) + ' ') + hm(e.s), 's-plain')) : h('p', {class: 'empty'}, 'No ticket blocks on your calendar this week.')),
+        j.error ? null : h('details', {class: 'setup'}, h('summary', {}, 'Connect Jira to see every ticket with its status and move them from here'),
+          h('div', {class: 'small', style: 'margin-top:6px'}, '1. Make a token at ', h('a', {href: 'https://id.atlassian.com/manage-profile/security/api-tokens'}, 'Atlassian API tokens ↗'), '. 2. Store it, then press R:'),
+          h('div', {class: 'cmd'}, h('code', {}, cmd), copyBtn(cmd))));
+      return;
+    }
+    const tickets = j.tickets, count = (re) => tickets.filter((t) => re.test(t.status)).length;
+    const parts = [['In progress', count(/^in progress$/i), 's-prog'], ['In testing', count(/^in testing$/i), 's-test'], ['To do', count(/^to do$/i), 's-todo']];
+    parts.push(['Other', tickets.length - parts.reduce((s, p) => s + p[1], 0), 's-off']);
+    $('tickets-sub').textContent = tickets.length + ' open · ' + (j.waiting ?? '?') + ' waiting on review';
+    const rank = (s) => ({'in progress': 0, 'in testing': 1})[s.toLowerCase()] ?? 2;
+    const rows = filtered(tickets).sort((a, b) => rank(a.status) - rank(b.status) || (b.updated > a.updated ? 1 : -1));
+    fill(el, 
+      h('div', {class: 'bar', role: 'img', 'aria-label': parts.map((p) => p[0] + ' ' + p[1]).join(', ')}, parts.filter((p) => p[1]).map((p) => h('div', {class: p[2], style: `flex:${p[1]} 1 0`, title: p[0] + ': ' + p[1]}))),
+      activeFilters().length ? h('div', {class: 'fchips'}, activeFilters().map(([k, v, label]) => h('button', {type: 'button', title: 'Remove filter', onclick: () => { dropFilter(k, v); drawTickets(); }}, label + ' ×')),
+        h('button', {type: 'button', class: 'sm', onclick: () => { F = {...NOF}; saveFilters(); drawTickets(); }}, 'Clear')) : null,
+      rows.length ? null : h('p', {class: 'empty'}, 'No tickets match these filters.'),
+      h('div', {class: 'scroll list'}, rows.map((t) => ticketRow(t.key, t.summary, t.status + ' · ' + ago(t.updated), statusClass(t.status),
+        /in progress/i.test(t.status) ? [btn('→ Review', {name: 'jira', key: t.key, to: 'Ready for Review'}, 'sm')] : []))));
+  }
+
+  // ----- work repo: housekeeping + PRs -----
+  function drawCode() {
+    const el = $('code'), r = repo();
+    if (!S.code) return;
+    if (S.code.error || !r) { el.replaceChildren(h('p', {class: S.code.error ? 'err' : 'empty'}, S.code.error || 'No checkout of your work repo.')); return; }
+    const todos = r.todo.filter((t) => t.action);
+    el.replaceChildren(h('div', {class: 'list'}, todos.length ? todos.map((t) => h('div', {class: 'todo'}, h('span', {}, t.text),
+      t.action.confirm ? confirmBtn(t.action.label, {name: t.action.name, path: t.action.path}) : btn(t.action.label, {name: t.action.name, path: t.action.path}, 'sm')))
+      : h('div', {class: 'todo muted'}, 'Checkouts are tidy.')));
+  }
+  function prRow(p) {
+    const tone = p.state === 'MERGED' ? 's-ok' : p.state === 'CLOSED' ? 's-off' : p.checks === 'fail' || p.reviewDecision === 'CHANGES_REQUESTED' ? 's-bad' : p.reviewDecision === 'APPROVED' ? 's-ok' : 's-wait';
+    const what = p.state === 'MERGED' ? 'merged ' + ago(p.mergedAt) : p.state === 'CLOSED' ? 'closed' : p.isDraft ? 'draft'
+      : needsResolve(p) ? 'changes requested' : p.checks === 'fail' ? 'CI failing' : p.reviewDecision === 'APPROVED' ? 'approved' : 'in review';
+    return h('div', {class: 'pr'}, h('span', {class: 'mono muted'}, '#' + p.number), h('a', {href: p.url, title: p.title}, p.title),
+      h('span', {class: 'chip ' + (needsResolve(p) ? 's-bad' : tone)}, h('i', {class: 'dot'}), what),
+      needsResolve(p) && S.prs.mine.includes(p) ? h('button', {type: 'button', class: 'sm primary', onclick: () => resolvePicker(p)}, 'Resolve with Claude') : h('span'));
+  }
+  function drawPrs() {
+    const el = $('prs'), p = S.prs;
+    if (!p) return;
+    if (p.error) { el.replaceChildren(h('p', {class: 'err'}, p.error)); return; }
+    const open = p.mine.filter((x) => x.state === 'OPEN'), done = p.mine.filter((x) => x.state !== 'OPEN').slice(0, 5);
+    const sec = (title, rows, empty) => h('div', {class: 'sub'}, h('h3', {}, title), h('div', {class: 'list'}, rows.length ? rows.map(prRow) : h('div', {class: 'empty small'}, empty)));
+    el.replaceChildren(sec('Waiting on you to review', p.review, 'Nobody is waiting on you.'), sec('Your open PRs', open, 'None open.'), sec('Recently closed', done, '—'));
+  }
+
+  // ----- standup: last workday's merges and ticket blocks, today's ticket blocks -----
+  function lastWorkday(d) { const x = new Date(d); do x.setDate(x.getDate() - 1); while (x.getDay() === 0 || x.getDay() === 6); return x; }
+  function standupText() {
+    const now = new Date(), prevDate = lastWorkday(now), prev = dayKey(prevDate), today = dayKey(now);
+    const blocks = (k) => { // one line per ticket; 3+ tickets of one project fold into one line
+      const byProj = new Map();
+      for (const e of events()) if (e.ticket && !e.all_day && dayKey(e.s) === k) {
+        const p = e.ticket.split('-')[0], m = byProj.get(p) || byProj.set(p, new Map()).get(p);
+        m.set(e.ticket, bare(e.title));
+      }
+      return [...byProj.values()].flatMap((m) => {
+        const keys = [...m.keys()], titles = [...m.values()];
+        if (keys.length < 3) return keys.map((k2) => k2 + ' ' + m.get(k2));
+        const w = titles.map((t) => t.split(' ')); let n = 0;
+        while (w.every((x) => x[n] && x[n] === w[0][n])) n++;
+        return [`${keys[0]} … ${keys.at(-1)} (${keys.length} tickets) ${w[0].slice(0, n).join(' ').replace(/[:\s]+$/, '')}`.trim()];
+      });
+    };
+    const mine = (S.prs && S.prs.mine) || [];
+    const merged = mine.filter((p) => p.mergedAt && dayKey(new Date(p.mergedAt)) === prev);
+    const y = [...merged.map((p) => 'Merged #' + p.number + ' ' + p.title), ...blocks(prev).filter((b) => !merged.some((p) => p.headRefName.startsWith(b.split(' ')[0])))];
+    const waiting = mine.filter((p) => p.state === 'OPEN').map((p) => '#' + p.number + ' ' + p.title + ' is in review');
+    const list = (xs) => (xs.length ? xs.map((x) => '• ' + x).join('\n') : '• —');
+    const yName = (now - prevDate) < 2 * 864e5 ? 'Yesterday' : prevDate.toLocaleDateString('en-GB', {weekday: 'long'});
+    return `${yName}:\n${list(y)}\n\nToday:\n${list(blocks(today))}${waiting.length ? '\n\nWaiting:\n' + list(waiting) : ''}\n\nBlockers: none`;
+  }
+  const drawStandup = () => { if (S.calendar && S.prs) $('standup').textContent = standupText(); };
+  $('copy-standup').onclick = () => navigator.clipboard.writeText(standupText()).then(() => toast(true, 'Standup copied.'));
+
+  // ----- mail -----
+  function drawMail() {
+    const el = $('mail'), m = S.mail;
+    if (!m) return;
+    if (m.error) { el.replaceChildren(h('p', {class: 'err'}, m.error)); return; }
+    const cur = m.labels.find((l) => l.label === mailLabel) || m.labels[0];
+    $('mail-act').replaceChildren(cur.unread ? confirmBtn(`Mark all ${cur.unread} read`, {name: 'mail_read', label: cur.label}) : h('span', {class: 'small muted'}, cur.label === 'General' ? 'All read · latest general mail' : 'All read'));
+    el.replaceChildren(
+      h('div', {class: 'tiles', role: 'tablist'}, m.labels.map((l) => h('button', {type: 'button', role: 'tab', 'aria-selected': String(l === cur), class: 'tile' + (l === cur ? ' on' : ''), style: `--lc:${LABEL_COLORS[l.label] || 'var(--line)'}`, onclick: () => { mailLabel = l.label; drawMail(); }}, h('b', {}, l.unread), l.label))),
+      h('div', {class: 'scroll list'}, cur.messages.length ? cur.messages.map((x) => h('div', {class: 'msg' + (x.read ? '' : ' unread')}, h('a', {href: x.link, title: x.subject},
+        h('span', {class: 'f'}, x.from), h('span', {class: 's'}, x.subject), h('span', {class: 'small muted nowrap'}, ago(x.date))),
+        x.read ? null : h('button', {type: 'button', class: 'sm mk', title: 'Mark read', 'aria-label': 'Mark read: ' + x.subject, onclick: (e) => act({name: 'mail_read', ids: [x.id]}, e.currentTarget)}, '✓')))
+        : h('p', {class: 'empty'}, cur.missing ? 'Apple Mail has no ' + cur.label + ' label.' : cur.label === 'General' ? 'No general mail.' : 'Nothing unread here.')));
+  }
+
+  // ----- week -----
+  function drawWeek() {
+    const el = $('week');
+    if (!S.calendar) return;
+    if (S.calendar.error) { el.replaceChildren(h('p', {class: 'err'}, S.calendar.error)); return; }
+    $('synced').textContent = S.calendar.synced ? 'Synced ' + new Date(S.calendar.synced).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false}) : '';
+    const now = new Date(), groups = new Map();
+    for (const e of events()) { const k = e.all_day ? e.start : dayKey(e.s); if (k > dayKey(now)) (groups.get(k) || groups.set(k, []).get(k)).push(e); }
+    if (!groups.size) { el.replaceChildren(h('p', {class: 'empty'}, 'Nothing after today in the next 7 days.')); return; }
+    el.replaceChildren(...[...groups].map(([k, evs], i) => {
+      const d = new Date(k + 'T12:00'), n = evs.filter((e) => e.ticket).length;
+      return h('details', {class: 'day', open: i === 0},
+        h('summary', {}, h('h3', {}, k === dayKey(new Date(Date.now() + 864e5)) ? 'Tomorrow' : d.toLocaleDateString('en-GB', {weekday: 'long'})),
+          h('span', {class: 'small muted'}, d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) + ' · ' + evs.length + ' blocks' + (n ? ', ' + n + ' tickets' : ''))),
+        ...evs.map((e) => h('div', {class: 'ev' + (e.ticket ? '' : ' plain'), tabindex: '0', role: 'button', onclick: (x) => { if (!x.target.closest('a')) blockClick(e); }, oncontextmenu: (x) => { x.preventDefault(); eventSheet(e); }, onkeydown: (k) => { if (k.key === 'Enter') blockClick(e); }},
+          h('span', {class: 'mono muted'}, gcolor(e) ? h('i', {class: 'gdot', style: 'background:' + GHEX[gcolor(e)]}) : null, e.all_day ? 'all day' : hm(e.s)),
+          h('span', {class: 't', title: e.title}, e.ticket ? bare(e.title) : e.title), e.ticket ? chip(e.ticket) : h('span'))));
+    }));
+  }
+
+  // ----- resolve a changes-requested PR with Claude, in a worktree you pick -----
+  function resolvePicker(pr) {
+    const cos = repo() ? repo().checkouts : [];
+    const has = cos.find((c) => c.branch === pr.headRefName);
+    openDialog('Resolve #' + pr.number + ' with Claude',
+      h('p', {class: 'small muted', style: 'margin:0 0 10px'}, pr.title + ' · branch ', h('span', {class: 'mono'}, pr.headRefName)),
+      h('p', {class: 'small', style: 'margin:0 0 10px'}, has ? 'This worktree already has the branch, so nothing switches:' : 'Pick a worktree. It switches to the PR branch, then Claude runs /resolve-pr-reviews there:'),
+      h('div', {class: 'pick'}, (has ? [has, ...cos.filter((c) => c !== has)] : cos).map((c, i) => {
+        const blocked = has ? c !== has : c.dirty > 0;
+        return h('button', {type: 'button', class: !blocked && i === 0 ? 'primary' : '', disabled: blocked, autofocus: i === 0,
+          onclick: async (e) => { if (await act({name: 'resolve', number: pr.number, path: c.path}, e.currentTarget)) $('dlg').close(); }},
+          h('span', {}, h('span', {class: 'mono'}, c.path), h('br'), h('small', {}, c.branch + (c.dirty ? ' · ' + c.dirty + ' uncommitted' : ''))),
+          h('small', {}, c === has ? 'has the branch' : blocked ? (has ? '' : 'commit first') : 'switch here'));
+      })));
+  }
+
+  // ----- Jira filters (modal) -----
+  const saveFilters = () => store.set('cockpit.jiraFilters', F);
+  const FKEYS = [['projects', 'Project', (t) => t.key.split('-')[0]], ['statuses', 'Status', (t) => t.status], ['types', 'Type', (t) => t.type], ['priorities', 'Priority', (t) => t.priority]];
+  function activeFilters() {
+    const out = FKEYS.flatMap(([k, , ]) => F[k].map((v) => [k, v, v]));
+    if (F.updated) out.push(['updated', F.updated, 'Updated ≤ ' + F.updated + 'd']);
+    if (F.q) out.push(['q', F.q, '“' + F.q + '”']);
+    return out;
+  }
+  function dropFilter(k, v) { if (Array.isArray(F[k])) F[k] = F[k].filter((x) => x !== v); else F[k] = ''; saveFilters(); }
+  function filtered(tickets) {
+    const q = F.q.toLowerCase(), since = F.updated ? Date.now() - F.updated * 864e5 : 0;
+    return tickets.filter((t) => FKEYS.every(([k, , get]) => !F[k].length || F[k].includes(get(t)))
+      && (!since || new Date(t.updated) >= since) && (!q || (t.key + ' ' + t.summary).toLowerCase().includes(q)));
+  }
+  function filtersDialog() {
+    const j = S.jira;
+    if (!j || !j.tickets) { toast(false, 'Connect Jira first to filter tickets.'); return; }
+    const redraw = () => { saveFilters(); drawTickets(); count.textContent = filtered(j.tickets).length + ' of ' + j.tickets.length + ' tickets'; };
+    const count = h('span', {class: 'small muted'});
+    const group = ([k, label, get]) => {
+      const opts = [...j.tickets.reduce((m, t) => { const v = get(t); if (v) m.set(v, (m.get(v) || 0) + 1); return m; }, new Map())].sort((a, b) => b[1] - a[1]);
+      return opts.length ? h('div', {class: 'fgroup'}, h('h3', {}, label), h('div', {class: 'checks'}, opts.map(([v, n]) => h('label', {},
+        h('input', {type: 'checkbox', checked: F[k].includes(v), onchange: (e) => { F[k] = e.target.checked ? [...F[k], v] : F[k].filter((x) => x !== v); redraw(); }}), v + ' ' + n)))) : null;
+    };
+    openDialog('Filter tickets',
+      h('input', {type: 'search', placeholder: 'Search key or summary…', value: F.q, autofocus: true, oninput: (e) => { F.q = e.target.value.trim(); redraw(); }}),
+      ...FKEYS.map(group),
+      h('div', {class: 'fgroup'}, h('h3', {}, 'Updated'), h('select', {onchange: (e) => { F.updated = e.target.value; redraw(); }},
+        [['', 'Any time'], ['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days']].map(([v, l]) => h('option', {value: v, selected: F.updated === v}, l)))),
+      h('div', {class: 'row', style: 'justify-content:space-between;margin-top:14px'}, count,
+        h('span', {class: 'row'}, h('button', {type: 'button', onclick: () => { F = {...NOF}; filtersDialog(); redraw(); }}, 'Clear all'), h('button', {type: 'button', class: 'primary', onclick: () => $('dlg').close()}, 'Done'))));
+    redraw();
+  }
+  $('filters-btn').onclick = filtersDialog;
+
+  // ----- event sheet: details, Jira, Claude and Google colour for one calendar block -----
+  function drawGcal() {
+    const g = S.gcolors, el = $('gcal');
+    if (!g) return;
+    el.replaceChildren(g.error ? h('span', {class: 'err'}, 'Google: ' + g.error) : g.setup ? h('span', {}, 'Google colours: not connected') : h('span', {}, '● Google colours on'));
+  }
+  // a ticket block opens Claude on that ticket; any other block opens its details
+  const blockClick = (e) => (e.ticket ? act({name: 'claude_ticket', key: e.ticket}) : eventSheet(e));
+  function eventSheet(e) {
+    const g = S.gcolors || {}, cur = gcolor(e);
+    let colour;
+    if (!e.google) colour = h('p', {class: 'small muted'}, 'This event is not on a Google calendar, so it can’t be recoloured.');
+    else if (g.colors) colour = h('div', {class: 'swatches'}, Object.keys(GHEX).map((id) => h('button', {type: 'button', class: 'sw' + (String(cur) === id ? ' on' : ''), style: '--sw:' + GHEX[id], title: GNAME[id], 'aria-label': 'Colour ' + GNAME[id],
+      onclick: async (x) => { if (await act({name: 'recolor', uid: e.uid, start: e.start, color: id}, x.currentTarget)) $('dlg').close(); }})));
+    else if (g.setup && g.client) colour = h('div', {}, h('p', {class: 'small', style: 'margin:0 0 8px'}, 'One sign-in lets the cockpit recolour events in Google Calendar.'), h('button', {type: 'button', class: 'primary', onclick: () => { location.href = '/oauth/google/start'; }}, 'Connect Google'));
+    else {
+      const cmd = 'security add-generic-password -s work-cockpit-google -a CLIENT_ID -w CLIENT_SECRET';
+      colour = h('div', {class: 'small'}, h('p', {style: 'margin:0 0 6px'}, 'To recolour events in Google Calendar, connect it once:'),
+        h('ol', {style: 'margin:0;padding-left:1.2em;display:grid;gap:4px'},
+          h('li', {}, 'In ', h('a', {href: 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com'}, 'Google Cloud ↗'), ' enable the Google Calendar API.'),
+          h('li', {}, h('a', {href: 'https://console.cloud.google.com/apis/credentials'}, 'Create an OAuth client ↗'), ' of type “Desktop app”.'),
+          h('li', {}, 'Store it, then come back here and click Connect Google:', h('div', {class: 'cmd'}, h('code', {}, cmd), copyBtn(cmd)))));
+    }
+    openDialog(e.ticket ? bare(e.title) : e.title,
+      h('p', {class: 'small muted', style: 'margin:0 0 10px'}, (e.all_day ? 'All day ' + e.start : e.s.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'short'}) + ' · ' + hm(e.s) + '–' + hm(e.t)) + ' · ' + e.calendar),
+      e.ticket ? h('div', {class: 'row', style: 'margin-bottom:12px'}, chip(e.ticket), claudeBtn(e.ticket, 'sm primary'), !onBranch(e.ticket) && hasBranch(e.ticket) ? btn('Switch branch', switchBody(e.ticket), 'sm') : null) : null,
+      h('div', {class: 'fgroup'}, h('h3', {}, 'Colour' + (cur ? ' · ' + GNAME[cur] : '')), colour));
+  }
+
+  function keysDialog() {
+    const K = [['W', 'Open Claude on the current ticket (' + CFG.ticket_prompt + ')'], ['S', 'Switch to the current ticket’s branch'], ['Z', 'Open the repo in Zed'], ['T', 'Open nvim in the repo (Ghostty)'],
+      ['P', 'Open your PR'], ['K', 'Colour the current calendar block'], ['F', 'Jira filters'], ['G', 'Show general mail'], ['M', 'Mark this mail tab read (press twice)'],
+      ['C', 'Copy standup'], ['R', 'Refresh everything'], ['Esc', 'Close a dialog'], ['?', 'This list']];
+    openDialog('Keyboard', h('div', {class: 'keys'}, K.flatMap(([k, d]) => [h('kbd', {}, k), h('span', {}, d)])));
+  }
+
+  // ----- loading -----
+  const DRAW = {calendar: [drawNow, drawTimeline, drawWeek, drawTickets, drawStandup, drawBranch], jira: [drawNow, drawTimeline, drawWeek, drawTickets],
+    mail: [drawMail], code: [drawBranch, drawCode, drawNow, drawTickets], prs: [drawPrs, drawBranch, drawStandup], gcolors: [drawTimeline, drawWeek, drawGcal]};
+  function light(src, state) { const l = document.querySelector(`.light[data-src="${src}"]`); if (l) l.className = 'light ' + state; }
+  async function load(src, quiet, fresh) {
+    if (!quiet) light(src, 'busy');
+    try { S[src] = await (await fetch('/api/' + src + (fresh ? '?fresh=1' : ''))).json(); }
+    catch (e) { S[src] = {error: 'The cockpit server is not answering. Is work_cockpit.py running?'}; }
+    light(src, S[src].error ? 'bad' : S[src].setup ? 'warn' : 'ok');
+    for (const f of DRAW[src]) try { f(); } catch (e) { console.error(f.name, e); }
+  }
+  const loadAll = (fresh) => Object.keys(S).forEach((k) => load(k, false, fresh));
+  $('refresh').onclick = () => loadAll(true);
+  // poll only while the tab is visible; coming back (e.g. from Google Calendar) refreshes at once
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { load('gcolors', true, true); load('calendar', true); load('mail', true); load('code', true); } });
+
+  // ----- keyboard -----
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || $('dlg').open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    const k = e.key.toLowerCase(), c = mainCo(), pr = myPr();
+    const block = () => { const now = new Date(), t = events().filter((x) => !x.all_day && dayKey(x.s) === dayKey(now)); return t.find((x) => x.s <= now && now < x.t) || t.find((x) => x.s > now); };
+    if (k === 'r') loadAll(true);
+    else if (k === 'w') { const f = focusTicket(); if (f) act({name: 'claude_ticket', key: f.key}); else toast(false, 'No ticket on your calendar for the rest of today.'); }
+    else if (k === 'k') { const b = block(); if (b) eventSheet(b); else toast(false, 'No block left today.'); }
+    else if (k === 'f') filtersDialog();
+    else if (k === 'g') { mailLabel = 'General'; drawMail(); $('mail').scrollIntoView({behavior: 'smooth', block: 'center'}); }
+    else if (k === 'm') { const b = $('mail-act').querySelector('button'); if (b) b.click(); else toast(true, 'Nothing unread in this tab.'); }
+    else if (e.key === '?') keysDialog();
+    else if (k === 's') { const f = focusTicket(); if (!f) toast(true, 'No ticket on your calendar for the rest of today.'); else if (onBranch(f.key)) toast(true, 'Already on ' + f.key + '.'); else if (hasBranch(f.key)) act(switchBody(f.key)); else toast(false, 'There is no local branch for ' + f.key + '.'); }
+    else if (k === 'z' && c) act({name: 'open', app: 'zed', path: c.path});
+    else if (k === 't' && c) act({name: 'open', app: 'ghostty', path: c.path});
+    else if (k === 'p') { if (pr) window.open(pr.url, '_blank', 'noopener'); else toast(false, 'This branch has no PR yet.'); }
+    else if (k === 'c') $('copy-standup').click();
+    else return;
+    e.preventDefault();
+  });
+
+  drawClock(); setInterval(drawClock, 1000);
+  setInterval(() => { drawNow(); drawTimeline(); }, 30000);
+  loadConfig().then(() => loadAll());
+  setInterval(() => { if (!document.hidden) loadAll(); }, 60000);
+</script>
+</body>
+</html>

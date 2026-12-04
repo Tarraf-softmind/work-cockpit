@@ -1,0 +1,7 @@
+# your own settings (company names, repos, labels) stay on your Mac
+config.json
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+.impeccable/
