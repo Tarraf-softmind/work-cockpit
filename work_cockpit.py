@@ -163,7 +163,7 @@ def calendar(back=4, ahead=7):
     a = (today - timedelta(days=back)).timestamp() - APPLE_EPOCH
     b = (today + timedelta(days=ahead)).timestamp() - APPLE_EPOCH
     skip = ",".join("?" * len(SKIP_CALENDARS))
-    cols = "i.unique_identifier, c.title, c.external_id"
+    cols = "i.unique_identifier, c.title, c.external_id, c.color"
     q = f"""
       SELECT i.ROWID, i.summary, i.start_date, i.end_date, i.all_day, {cols}
         FROM CalendarItem i JOIN Calendar c ON c.ROWID = i.calendar_id
@@ -178,7 +178,7 @@ def calendar(back=4, ahead=7):
         rows = db.execute(q, (b, a, *SKIP_CALENDARS, b, a, *SKIP_CALENDARS)).fetchall()
         synced = db.execute("SELECT max(last_modified) FROM CalendarItem").fetchone()[0]
     events = []
-    for rid, title, s, e, all_day, uid, cal, ext in rows:
+    for rid, title, s, e, all_day, uid, cal, ext, color in rows:
         title = (title or "(no title)").strip().splitlines()[0]
         key = KEY.match(title)
         if all_day:  # all-day dates are stored as UTC midnight
@@ -188,7 +188,8 @@ def calendar(back=4, ahead=7):
             begin, end = local_iso(s), local_iso(e)
         events.append({"id": f"{rid}-{int(s)}", "title": title, "start": begin, "end": end,
                        "all_day": bool(all_day), "calendar": cal, "ticket": key.group(1) if key else "",
-                       "uid": uid or "", "google": bool(gcal_id(ext)), "gcal": gcal_id(ext)})
+                       "uid": uid or "", "google": bool(gcal_id(ext)), "gcal": gcal_id(ext),
+                       "color": (color or "")[:7]})  # calendar colour: events on "default colour" use it
     return {"events": events, "synced": local_iso(synced) if synced else None}
 
 

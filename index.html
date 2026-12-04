@@ -127,7 +127,7 @@
   details.day summary { cursor: pointer; padding: 7px 0; display: flex; gap: 8px; align-items: baseline; list-style: none; }
   details.day summary::-webkit-details-marker { display: none; }
   details.day summary::before { content: "▸"; color: var(--muted); width: .8em; } details.day[open] summary::before { content: "▾"; }
-  .ev { display: grid; grid-template-columns: 3.3em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0 3px 1em; }
+  .ev { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0 3px 1em; } .ev > :first-child { white-space: nowrap; }
   .ev .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ev.plain .t { color: var(--muted); }
 
   dialog { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; width: min(560px, calc(100vw - 32px)); color: var(--fg);
@@ -301,6 +301,9 @@
   const switchBody = (key) => ({name: 'switch', key});
   const claudeBtn = (key, cls = 'sm', k) => btn('Claude', {name: 'claude_ticket', key}, cls, k);
   const gcolor = (e) => S.gcolors && S.gcolors.colors ? S.gcolors.colors[e.uid + '|' + e.start] : null;
+  const ink = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 160 ? '#1f2937' : '#fff'; };
+  // [background, text] as Google shows it: the event's own colour, else its calendar's colour
+  const gfill = (e) => { if (!(S.gcolors && S.gcolors.colors)) return null; const id = gcolor(e); return id ? [GHEX[id], '#fff'] : e.color ? [e.color, ink(e.color)] : null; };
   const needsResolve = (p) => p && p.state === 'OPEN' && (p.labels.includes(CR) || p.reviewDecision === 'CHANGES_REQUESTED');
   const hasBranch = (key) => { const r = repo(); return !!(r && key && r.branches.some((b) => b === key || b.startsWith(key + '-'))); };
 
@@ -418,9 +421,9 @@
     for (let d = new Date(a); d <= b; d = new Date(+d + 36e5)) kids.push(h('div', {class: 'tl-hour', style: `left:${pct(d)}%`}, h('span', {}, String(d.getHours()).padStart(2, '0'))));
     const tip = h('div', {class: 'tip', hidden: true});
     for (const e of today) {
-      const st = ticketStatus(e.ticket), gc = gcolor(e);
+      const st = ticketStatus(e.ticket), gc = gfill(e);
       const blk = h('div', {class: 'tl-block ' + (gc ? '' : st ? st.cls : 's-plain') + (e.t <= now ? ' past' : ''), tabindex: '0', role: 'button',
-        style: `left:${pct(e.s)}%;width:calc(${pct(e.t) - pct(e.s)}% - 2px)` + (gc ? `;background:${GHEX[gc]};color:#fff` : ''),
+        style: `left:${pct(e.s)}%;width:calc(${pct(e.t) - pct(e.s)}% - 2px)` + (gc ? `;background:${gc[0]};color:${gc[1]}` : ''),
         'aria-label': hm(e.s) + ' ' + e.title + (e.ticket ? '. Click: Claude on ' + e.ticket + '. Right-click: details' : ''),
         onclick: () => blockClick(e), oncontextmenu: (x) => { x.preventDefault(); eventSheet(e); }, onkeydown: (k) => { if (k.key === 'Enter') blockClick(e); }},
         e.ticket || e.title, gc && st && st.label ? h('i', {class: 'sd ' + st.cls}) : null);
@@ -568,7 +571,7 @@
         h('summary', {}, h('h3', {}, k === dayKey(new Date(Date.now() + 864e5)) ? 'Tomorrow' : d.toLocaleDateString('en-GB', {weekday: 'long'})),
           h('span', {class: 'small muted'}, d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) + ' · ' + evs.length + ' blocks' + (n ? ', ' + n + ' tickets' : ''))),
         ...evs.map((e) => h('div', {class: 'ev' + (e.ticket ? '' : ' plain'), tabindex: '0', role: 'button', onclick: (x) => { if (!x.target.closest('a')) blockClick(e); }, oncontextmenu: (x) => { x.preventDefault(); eventSheet(e); }, onkeydown: (k) => { if (k.key === 'Enter') blockClick(e); }},
-          h('span', {class: 'mono muted'}, gcolor(e) ? h('i', {class: 'gdot', style: 'background:' + GHEX[gcolor(e)]}) : null, e.all_day ? 'all day' : hm(e.s)),
+          h('span', {class: 'mono muted'}, gfill(e) ? h('i', {class: 'gdot', style: 'background:' + gfill(e)[0]}) : null, e.all_day ? 'all day' : hm(e.s)),
           h('span', {class: 't', title: e.title}, e.ticket ? bare(e.title) : e.title), e.ticket ? chip(e.ticket) : h('span'))));
     }));
   }
@@ -662,7 +665,7 @@
   }
 
   // ----- loading -----
-  const DRAW = {calendar: [drawNow, drawTimeline, drawWeek, drawTickets, drawStandup, drawBranch], jira: [drawNow, drawTimeline, drawWeek, drawTickets],
+  const DRAW = {calendar: [drawNow, drawTimeline, drawWeek, drawTickets, drawStandup, drawBranch], jira: [drawNow, drawTimeline, drawWeek, drawTickets, drawBranch],
     mail: [drawMail], code: [drawBranch, drawCode, drawNow, drawTickets], prs: [drawPrs, drawBranch, drawStandup], gcolors: [drawTimeline, drawWeek, drawGcal]};
   function light(src, state) { const l = document.querySelector(`.light[data-src="${src}"]`); if (l) l.className = 'light ' + state; }
   async function load(src, quiet, fresh) {
