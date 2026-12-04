@@ -724,17 +724,13 @@ def act_pull(path):
     return ok, ("Pulled " + c["branch"] + ".") if ok else out[-300:]
 
 
-def act_open(app, path):
+def act_open(path):
+    """Open a terminal (Ghostty) running nvim in the checkout."""
     p = os.path.expanduser(path)
     if p not in work_paths():
         return False, "Not a work checkout."
-    if app == "zed":
-        ok, out = run_full(["zed", p])
-    elif app == "ghostty":
-        ok, out = ghostty(p, "nvim", ".")
-    else:
-        return False, "Unknown app."
-    return ok, {"zed": "Opened in Zed.", "ghostty": "Opened nvim in Ghostty."}[app] if ok else out
+    ok, out = ghostty(p, "nvim", ".")
+    return ok, "Opened nvim in the terminal." if ok else out
 
 
 def act_claude_ticket(key):
@@ -782,7 +778,7 @@ ACTIONS = {  # the only things the page can make this Mac do
     "jira": lambda a: act_jira(a.get("key"), a.get("to")),
     "prune": lambda a: act_prune(a.get("path", "")),
     "pull": lambda a: act_pull(a.get("path", "")),
-    "open": lambda a: act_open(a.get("app"), a.get("path", "")),
+    "open": lambda a: act_open(a.get("path", "")),
     "claude_ticket": lambda a: act_claude_ticket(a.get("key")),
     "resolve": lambda a: act_resolve(int(a.get("number") or 0), a.get("path", "")),
     "mail_read": lambda a: act_mail_read(a.get("ids"), a.get("label")),

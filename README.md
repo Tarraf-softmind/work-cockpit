@@ -9,7 +9,7 @@ It runs on your Mac at **http://cockpit.localhost** and starts by itself when yo
 | Card | What you see | What you can do |
 |---|---|---|
 | **Now** | The calendar block you're in, and its Jira ticket | Open Claude on that ticket (`W`) |
-| **Your branch** | Branch, uncommitted files, ahead/behind, your PR and its checks | Switch to the ticket's branch, open Zed or nvim, resolve review comments with Claude |
+| **Your branch** | Branch, uncommitted files, ahead/behind, your PR and its checks | Switch to the ticket's branch, open a terminal with nvim, resolve review comments with Claude |
 | **Today** | A timeline of today's events, in their real Google colours | Click a ticket block to open Claude on it. Click any other block (or right-click any block) to recolour it in Google Calendar |
 | **Tickets** | Your Jira to-do and review lists | Filters (project, status, type, priority, updated, text), move a ticket to Review |
 | **Repo** | Worktrees, branches, your open PRs | Pull, prune merged branches, open "Resolve with Claude" for PRs labelled `status: changes-requested` |
@@ -25,8 +25,7 @@ Mac notifications tell you 2 minutes before a block starts, and when your PR get
 |---|---|
 | `W` | Open Claude on the current ticket |
 | `S` | Switch to the current ticket's branch |
-| `Z` | Open the repo in Zed |
-| `T` | Open nvim in the repo (Ghostty) |
+| `T` | Open a terminal (Ghostty) with nvim in the repo |
 | `P` | Open your PR |
 | `K` | Recolour the current block |
 | `F` | Jira filters |
@@ -62,7 +61,7 @@ Ticket keys like `ABC-123` are picked up from **calendar event titles** and mail
 - Homebrew. Then run:
   ```sh
   brew install python git gh neovim
-  brew install --cask ghostty zed
+  brew install --cask ghostty
   gh auth login
   ```
 - The [Claude Code](https://claude.com/claude-code) CLI (`claude`), if you want the Claude buttons.

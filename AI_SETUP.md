@@ -18,10 +18,10 @@ Run these and report what's missing:
 sw_vers -productVersion
 python3 --version            # 3.9 or newer
 git --version; gh auth status
-command -v nvim ghostty claude; ls /Applications | grep -iE 'ghostty|zed'
+command -v nvim ghostty claude; ls /Applications | grep -i ghostty
 ```
 
-To fix anything missing (ask first): `brew install python git gh neovim`, `brew install --cask ghostty zed`, then the user runs `gh auth login` themselves (it's interactive; suggest `! gh auth login`).
+To fix anything missing (ask first): `brew install python git gh neovim`, `brew install --cask ghostty`, then the user runs `gh auth login` themselves (it's interactive; suggest `! gh auth login`).
 
 Ask the user to confirm that their Google account is in **System Settings → Internet Accounts** with Calendars and Mail on, and that Calendar.app and Mail.app have synced.
 

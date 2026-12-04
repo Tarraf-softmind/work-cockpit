@@ -211,7 +211,7 @@
       <div class="scroll list" id="week"><div class="empty">Reading your calendar…</div></div>
     </section>
   </div>
-  <footer>Keys: <kbd>W</kbd> Claude on this ticket · <kbd>S</kbd> switch branch · <kbd>Z</kbd> Zed · <kbd>T</kbd> nvim · <kbd>P</kbd> your PR · <kbd>K</kbd> recolour block · <kbd>F</kbd> Jira filters · <kbd>G</kbd> general mail · <kbd>C</kbd> copy standup · <kbd>R</kbd> refresh · <kbd>?</kbd> all keys</footer>
+  <footer>Keys: <kbd>W</kbd> Claude on this ticket · <kbd>S</kbd> switch branch · <kbd>T</kbd> terminal (nvim) · <kbd>P</kbd> your PR · <kbd>K</kbd> recolour block · <kbd>F</kbd> Jira filters · <kbd>G</kbd> general mail · <kbd>C</kbd> copy standup · <kbd>R</kbd> refresh · <kbd>?</kbd> all keys</footer>
 </div>
 <dialog id="dlg" aria-labelledby="dlg-title"></dialog>
 
@@ -398,7 +398,7 @@
     const key = (c.branch.match(/^[A-Z][A-Z0-9]+-\d+/) || [])[0];
     el.replaceChildren(
       h('div', {class: 'chead', style: 'margin:0'}, h('div', {}, h('div', {class: 'eyebrow'}, 'Your branch · ' + CFG.repo_name), h('div', {class: 'bname'}, c.branch)),
-        h('div', {class: 'row'}, btn('Zed', {name: 'open', app: 'zed', path: c.path}, 'sm', 'Z'), btn('nvim', {name: 'open', app: 'ghostty', path: c.path}, 'sm', 'T'))),
+        h('div', {class: 'row'}, btn('Terminal', {name: 'open', path: c.path}, 'sm', 'T'))),
       h('div', {class: 'facts'}, key ? chip(key) : null,
         pr ? h('a', {href: pr.url}, '#' + pr.number + ' ' + pr.state.toLowerCase()) : h('span', {}, 'no PR'),
         pr && pr.state === 'OPEN' ? h('span', {class: {pass: 's-ok', fail: 's-bad', pending: 's-wait'}[pr.checks] || 's-off'}, h('i', {class: 'dot'}), ' checks ' + pr.checks) : null,
@@ -658,7 +658,7 @@
   }
 
   function keysDialog() {
-    const K = [['W', 'Open Claude on the current ticket (' + CFG.ticket_prompt + ')'], ['S', 'Switch to the current ticket’s branch'], ['Z', 'Open the repo in Zed'], ['T', 'Open nvim in the repo (Ghostty)'],
+    const K = [['W', 'Open Claude on the current ticket (' + CFG.ticket_prompt + ')'], ['S', 'Switch to the current ticket’s branch'], ['T', 'Open a terminal with nvim in the repo'],
       ['P', 'Open your PR'], ['K', 'Colour the current calendar block'], ['F', 'Jira filters'], ['G', 'Show general mail'], ['M', 'Mark this mail tab read (press twice)'],
       ['C', 'Copy standup'], ['R', 'Refresh everything'], ['Esc', 'Close a dialog'], ['?', 'This list']];
     openDialog('Keyboard', h('div', {class: 'keys'}, K.flatMap(([k, d]) => [h('kbd', {}, k), h('span', {}, d)])));
@@ -693,8 +693,7 @@
     else if (k === 'm') { const b = $('mail-act').querySelector('button'); if (b) b.click(); else toast(true, 'Nothing unread in this tab.'); }
     else if (e.key === '?') keysDialog();
     else if (k === 's') { const f = focusTicket(); if (!f) toast(true, 'No ticket on your calendar for the rest of today.'); else if (onBranch(f.key)) toast(true, 'Already on ' + f.key + '.'); else if (hasBranch(f.key)) act(switchBody(f.key)); else toast(false, 'There is no local branch for ' + f.key + '.'); }
-    else if (k === 'z' && c) act({name: 'open', app: 'zed', path: c.path});
-    else if (k === 't' && c) act({name: 'open', app: 'ghostty', path: c.path});
+    else if (k === 't' && c) act({name: 'open', path: c.path});
     else if (k === 'p') { if (pr) window.open(pr.url, '_blank', 'noopener'); else toast(false, 'This branch has no PR yet.'); }
     else if (k === 'c') $('copy-standup').click();
     else return;
