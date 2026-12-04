@@ -45,7 +45,7 @@ cd ~/Desktop/Projects/work-cockpit
   - their Gmail label names. These must match exactly; you can see them with `sqlite3 ~/Library/Mail/V*/MailData/Envelope\ Index "select url from mailboxes"` once Full Disk Access is granted
   - the Claude prompts. `{key}` is replaced with the ticket key. If the prompt uses a skill (for example `/resolve-pr-reviews`), check it exists in `~/.claude/skills/`; if not, copy it from their old Mac or use a plain prompt.
 
-Then validate it: `python3 work_cockpit.py --check` must print `Check ok`.
+Then validate it: `python3 work_cockpit.py --check` must print `check ok`.
 
 ## 4. Jira token (the user does this)
 
